@@ -1,3 +1,11 @@
+"""
+Idea is to first isolate the hashes, this helps efficiency. Then for finding 
+the squares: go through all pairs of hashes (trees), calculate their difference,
+keep rotating the difference by 90 degrees clockwise, if we get 4 distinct hashes
+in our grid we have a square (either normal or rotated). Then filter out the 'normal'
+squares for part 1 by checking if this delta (difference) has either row or col = 0.
+"""
+
 import sys
 sys.path.append('..')
 import my_parser as p
@@ -9,9 +17,6 @@ G = u.Grid(G)
 
 G.remove('.')
 
-# go through all the hashes, and look for all the other hashes and go in a circle to see 
-# if we can create a square, only have to go one way, cus wwe will always check the first pair
-# of a square 
 
 def rotate(p):
     r, c = p
