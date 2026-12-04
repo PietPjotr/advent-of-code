@@ -189,7 +189,7 @@ class Grid:
             for c in range(self.Cmin, self.Cmax + 1):
                 p = Pos(r, c)
                 if p not in positions:
-                    print(self[p], end='')
+                    print(self.grid.get(p, '.'), end='')
                 else:
                     print(show_func(Pos(r, c)), end='')
             print()
