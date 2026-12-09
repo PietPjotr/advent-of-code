@@ -1,4 +1,5 @@
 import sys
+import math
 sys.path.append('..')
 import my_parser as p
 import utils as u
@@ -20,32 +21,28 @@ def generate(seed, steps):
     return res
 
 
-def find_letter(idx):
-    S = len(seed)
-    inverse_floor = lambda x: int((-1 + (8*x - 8*S)**0.5) // 2)
-    n_its_floor = inverse_floor(idx)
+def rec(nth):
+    nth -= len(seed)
+    # base case:
+    if nth < 1:
+        return seed[nth - 1]
 
-    # decide the iterations needed to get the length of the string
-    sub_its = inverse_floor(n_its_floor)
+    # calculate from with iteration the nth number came
+    inverse_floor = lambda x: math.ceil((-1 + (1 + 8*x)**0.5) / 2)
+    ith = inverse_floor(nth)
 
-    # generate the helper string with length 2 * sub_its
-    its_helper = inverse_floor(2*n_its_floor) + 2
-    helper_string = generate(seed, its_helper)  # just to make sure the string is long enough
-    delta = idx - (S + (n_its_floor ** 2 + n_its_floor) // 2)
-    
-    # from the helper string take only the part that got added at that iteration
-    sub_helper_string = helper_string[n_its_floor: 2*n_its_floor + 1]  # -1 + 1 floor + idx correction
-    
-    # index the flipped way (since the string got reversed)
-    letter = sub_helper_string[len(sub_helper_string) - delta]  
-    return letter
+    # calculate how far in this iteration it was
+    delta = nth - ((ith - 1) ** 2 + (ith - 1)) // 2
+        
+    # flip the delta. actual end n = 2*ith - 1 but delta is always atleast 1 
+    # so that compensates
+    new_nth = 2*ith - delta  
+    return rec(new_nth)
 
 
-
-p1 = ''.join([find_letter(i) for i in range(start, start + length)])
+p1 = ''.join([rec(i) for i in range(start, start + length)])
 print(p1)
 
-p2d = 100000000000000
-start += p2d
-p2 = ''.join([find_letter(i) for i in range(start, start + length)])
+start += 100000000000000
+p2 = ''.join([rec(i) for i in range(start, start + length)])
 print(p2)
