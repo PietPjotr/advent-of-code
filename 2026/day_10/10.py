@@ -5,7 +5,6 @@ import utils as u
 import heapq as hq
 
 S = p.input_as_string('inputs/inp.txt')
-
 S = S.split('\n\n')
 
 grids = [u.Grid(g.split('\n')) for g in S]
