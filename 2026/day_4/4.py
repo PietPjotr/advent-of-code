@@ -1,3 +1,14 @@
+"""
+First thing I tried was simply brute forcing all possibilities. This 
+worked quite well and was simple, except then came part 2. Rewrote that 
+first mess into this way cleaner code. Wanted some inspiration first because
+I couldn't quite figure out how to do it. Then saw an animation on reddit
+showing the folding of the strings onto eachother into a grid and checking
+if all the columns either are the same letter (color) or a question mark.
+Implemented this and now it's way clearner and actually quite simple. Was 
+a bit of a struggle and didn't fully figure it out myself though.
+"""
+
 import sys
 sys.path.append('..')
 import my_parser as p
@@ -26,3 +37,5 @@ def find_instructions(lines):
 
 print(find_instructions(L))
 print(find_instructions(L2))
+
+# 100 000 000 000 000

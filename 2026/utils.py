@@ -189,7 +189,7 @@ class Grid:
             for c in range(self.Cmin, self.Cmax + 1):
                 p = Pos(r, c)
                 if p not in positions:
-                    print(self.grid.get(p, '.'), end='')
+                    print(self.grid.get(p, ' '), end='')
                 else:
                     print(show_func(Pos(r, c)), end='')
             print()
@@ -201,8 +201,13 @@ class Grid:
             del self.grid[key]
         return self
 
+    def map(self, f) -> None:
+        for k, v in self.items():
+            self.grid[k] = f(v)
+        return self
 
-def bfs(grid: Grid, startpos: Pos, endpos: Pos) -> Dict[Pos, int]:
+
+def bfs(grid: Grid, startpos: Pos, endpos=(Pos(0,0))) -> Dict[Pos, int]:
     queue = [startpos]
     distances = {startpos: 0}
 

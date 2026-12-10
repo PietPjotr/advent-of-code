@@ -1,5 +1,2 @@
-test = 'yoyoditispjotr'
-
-s = set(test)
-print(s)
-s.remove('x')
+verts = [1]*10
+print(verts)
