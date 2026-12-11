@@ -73,9 +73,6 @@ def examine_neighbors(grid, pos):
 
 def trace_loop(grid, start, tile_count):
     start_char = grid[start]
-    if start_char not in ALL_OPTIONS:
-        return "invalid"
-
     direction = next(
         side
         for side in range(4)
@@ -87,8 +84,6 @@ def trace_loop(grid, start, tile_count):
 
     while True:
         next_pos = current.nbs()[direction]
-        if next_pos not in grid:
-            return "invalid"
 
         next_char = grid[next_pos]
         if next_char == '#':
@@ -176,7 +171,4 @@ def solve_loop(grid, tile_count):
 
 tile_count = sum(char != '#' for char in G.values())
 G = solve_loop(G.copy(), tile_count)
-if G is None:
-    raise RuntimeError("No single loop satisfies the grid constraints")
 print(calc_score(G))
-
