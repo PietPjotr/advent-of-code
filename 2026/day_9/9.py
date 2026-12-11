@@ -7,86 +7,30 @@ from collections import defaultdict
 G = p.input_as_grid('inputs/inp.txt')
 G = u.Grid(G)
 
+NORTH = 0
+EAST = 1
+SOUTH = 2
+WEST = 3
 
-def add_connection(pos, char, links):
-    if char == '|':
-        links[pos] = [u.Pos(pos.r - 1, pos.c), u.Pos(pos.r + 1, pos.c)]
-    elif char == '-':
-        links[pos] = [u.Pos(pos.r, pos.c - 1), u.Pos(pos.r, pos.c + 1)]
-    elif char == 'F':
-        links[pos] = [u.Pos(pos.r + 1, pos.c), u.Pos(pos.r, pos.c + 1)]
-    elif char == '7':
-        links[pos] = [u.Pos(pos.r + 1, pos.c), u.Pos(pos.r, pos.c - 1)]
-    elif char == 'L':
-        links[pos] = [u.Pos(pos.r - 1, pos.c), u.Pos(pos.r, pos.c + 1)]
-    elif char == 'J':
-        links[pos] = [u.Pos(pos.r - 1, pos.c), u.Pos(pos.r, pos.c - 1)]
+NEUTRAL = 0
+CONNECTED = 1
+DISCONNECTED = 2
 
-
-# inlist to opposite and to connection
-map = {
-    '1100': ('7', 'L'),
-    '1010': ('-', '|'),
-    '1001': ('F', 'J'),
-    '0110': ('J', 'F'),
-    '0101': ('|', '-'), 
-    '0011': ('L', '7'),
+ALL_OPTIONS = set("|LJ-F7")
+CONNECTED_MAP = [
+    (ALL_OPTIONS, set('|LJ'), ALL_OPTIONS - set('|LJ')),
+    (ALL_OPTIONS, set('-LF'), ALL_OPTIONS - set('-LF')),
+    (ALL_OPTIONS, set('|F7'), ALL_OPTIONS - set('|F7')),
+    (ALL_OPTIONS, set('-J7'), ALL_OPTIONS - set('-J7')),
+]
+PIPE_CONNECTIONS = {
+    char: {
+        direction
+        for direction in range(4)
+        if char in CONNECTED_MAP[direction][CONNECTED]
     }
-
-
-# find all the links:
-links = {}
-for pos, char in G.items():
-    add_connection(pos, char, links)
-
-added = True
-while added:
-    added = False
-    for pos, char in G.items():
-        if char != '.':
-            continue
-        # look in all directions and if 2 are determined
-        # or there are only 2 valid connections, add the 
-        # corresponding character
-        connections = []
-        invalid = []
-        neighs = pos.nbs()
-        for neigh in neighs:
-            if neigh not in G:
-                invalid.append(neigh)
-            elif neigh in links and pos not in links[neigh]:
-                invalid.append(neigh)
-            elif G[neigh] == '#':
-                invalid.append(neigh)
-            elif neigh in links and pos in links[neigh]:
-                connections.append(neigh)
-
-        if len(connections) == 2 or len(invalid) == 2:
-            added = True
-            conlist = ''.join(str(int(neigh in connections)) for neigh in pos.nbs())
-            invallist = ''.join(str(int(neigh in invalid)) for neigh in pos.nbs())
-            idx = 0 if len(invalid) == 2 else 1
-
-            curlist = [invallist, conlist][idx]
-            if not curlist in map:
-                print("WTF is going on")
-                G.show()
-                print(pos, char, curlist)
-                quit()
-
-            new_char = map[curlist][idx]
-            G[pos] = new_char
-            add_connection(pos, new_char, links)
-
-# G.show()
-
-
-# | takes 2 microseconds to print.
-# - takes 3 microseconds to print.
-# F takes 5 microseconds to print.
-# 7 takes 7 microseconds to print.
-# L takes 11 microseconds to print.
-# J takes 13 microseconds to print. 
+    for char in ALL_OPTIONS
+}
 
 
 map_score = {
@@ -106,12 +50,209 @@ def calc_score(G):
         score += map_score[char] * (pos.r + 1 + pos.c * 1000)
     return score
 
+
+# key is a list. 0 means nothing 1 means connected 2 means disconnected
+# maps a string to the possibilities
+def get_possibilities(key):
+    options = ALL_OPTIONS.copy()
+    for i, el in enumerate(key):
+        options &= CONNECTED_MAP[i][el]
+    return options
+
+
+# return all options for a position 
+def find_options(grid, pos):
+    connectedness = []
+    for direction, neigh_pos in enumerate(pos.nbs()):  # NESW
+        if neigh_pos not in grid:
+            connectedness.append(DISCONNECTED)
+            continue
+        neigh = grid[neigh_pos]
+        if neigh == '.':
+            connectedness.append(NEUTRAL)
+        elif neigh == '#':
+            connectedness.append(DISCONNECTED)
+        else:
+            assert neigh in ALL_OPTIONS
+            opposite_direction = (direction + 2) % 4
+            if neigh in CONNECTED_MAP[opposite_direction][CONNECTED]:
+                connectedness.append(CONNECTED)
+            else:
+                connectedness.append(DISCONNECTED)
+
+    return get_possibilities(connectedness)
+
+
+def get_constraints(grid):
+    cons = {pos: find_options(grid, pos) for pos, char in grid.items() if char == '.'}
+    return cons
+
+
+def update_constraints(grid, constraints, positions, constraint_trail):
+    affected = []
+    for p in positions:
+        assert grid[p] != '.'
+        constraint_trail.append((p, constraints[p]))
+        del constraints[p]
+        for neigh in p.nbs():
+            if neigh in constraints:
+                constraint_trail.append((neigh, constraints[neigh]))
+                constraints[neigh] = find_options(grid, neigh)
+                affected.append(neigh)
+    return affected
+
+
+def assign_option(grid, constraints, pos, char, grid_trail, constraint_trail):
+    grid_trail.append((pos, grid[pos]))
+    grid[pos] = char
+    return update_constraints(grid, constraints, [pos], constraint_trail)
+
+
+def propagate_constraints(grid, constraints, pending, grid_trail, constraint_trail):
+    while pending:
+        pos = pending.pop()
+        options = constraints.get(pos)
+        if options is None or len(options) != 1:
+            continue
+
+        char = next(iter(options))
+        affected = assign_option(
+            grid, constraints, pos, char, grid_trail, constraint_trail
+        )
+        for neigh in affected:
+            options = constraints[neigh]
+            if not options:
+                return False
+            if len(options) == 1:
+                pending.append(neigh)
+    return True
+
+
+def loop_is_possible(grid):
+    pipe_positions = {
+        pos for pos, char in grid.items() if char in PIPE_CONNECTIONS
+    }
+    has_dots = any(char == '.' for char in grid.values())
+    if not pipe_positions:
+        return has_dots
+
+    links = {pos: set() for pos in pipe_positions}
+    open_to_dots = set()
+    for pos in pipe_positions:
+        neighbors = pos.nbs()
+        for direction in PIPE_CONNECTIONS[grid[pos]]:
+            neigh = neighbors[direction]
+            if neigh not in grid:
+                return False
+            neigh_char = grid[neigh]
+            if neigh_char == '.':
+                open_to_dots.add(pos)
+                continue
+            if neigh_char not in PIPE_CONNECTIONS:
+                return False
+            opposite = (direction + 2) % 4
+            if opposite not in PIPE_CONNECTIONS[neigh_char]:
+                return False
+            links[pos].add(neigh)
+
+    unseen = set(pipe_positions)
+    component_count = 0
+    while unseen:
+        component_count += 1
+        start = unseen.pop()
+        component = {start}
+        pending = [start]
+        while pending:
+            pos = pending.pop()
+            for neigh in links[pos]:
+                if neigh in unseen:
+                    unseen.remove(neigh)
+                    component.add(neigh)
+                    pending.append(neigh)
+        if has_dots and not component.intersection(open_to_dots):
+            return False
+
+    return has_dots or component_count == 1
+
+
+def undo_to(grid, constraints, grid_trail, constraint_trail, grid_mark, constraint_mark):
+    while len(constraint_trail) > constraint_mark:
+        pos, options = constraint_trail.pop()
+        constraints[pos] = options
+    while len(grid_trail) > grid_mark:
+        pos, char = grid_trail.pop()
+        grid[pos] = char
+
+
+def solve_loop(grid):
+    working = grid.copy()
+    constraints = get_constraints(working)
+    if any(not options for options in constraints.values()):
+        return None
+
+    grid_trail = []
+    constraint_trail = []
+    pending = [pos for pos, options in constraints.items() if len(options) == 1]
+    decisions = []
+    consistent = True
+
+    while True:
+        if consistent:
+            consistent = propagate_constraints(
+                working, constraints, pending, grid_trail, constraint_trail
+            )
+        pending = []
+
+        if consistent:
+            consistent = loop_is_possible(working)
+        if consistent and not constraints:
+            return working
+
+        if consistent:
+            pos, options = min(
+                constraints.items(), key=lambda item: len(item[1])
+            )
+            options = sorted(options)
+            decisions.append([pos, options, 1, len(grid_trail), len(constraint_trail)])
+            affected = assign_option(
+                working, constraints, pos, options[0], grid_trail, constraint_trail
+            )
+            for neigh in affected:
+                if not constraints[neigh]:
+                    consistent = False
+                    break
+                if len(constraints[neigh]) == 1:
+                    pending.append(neigh)
+            continue
+
+        while decisions:
+            pos, options, next_option, grid_mark, constraint_mark = decisions[-1]
+            undo_to(
+                working, constraints, grid_trail, constraint_trail,
+                grid_mark, constraint_mark
+            )
+            if next_option < len(options):
+                decisions[-1][2] += 1
+                affected = assign_option(
+                    working, constraints, pos, options[next_option],
+                    grid_trail, constraint_trail
+                )
+                consistent = True
+                for neigh in affected:
+                    if not constraints[neigh]:
+                        consistent = False
+                        break
+                    if len(constraints[neigh]) == 1:
+                        pending.append(neigh)
+                break
+            decisions.pop()
+        else:
+            return None
+
+
+solution = solve_loop(G)
+if solution is None:
+    raise RuntimeError("No single loop satisfies the grid constraints")
+G = solution
 print(calc_score(G))
 
-# there is only one way to do this...
-# so simply add any possible connection until we have 
-# placed all the connections and check if there is only one loop?
-# aka walk across the entire ciruit and check if we have visited all
-# positions?
-
-# recursive dp

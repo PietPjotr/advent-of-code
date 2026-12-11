@@ -1,15 +1,13 @@
 import sys
 sys.path.append('..')
 import my_parser as p
-import utils as u
-from collections import defaultdict
+import numpy as np
 
 OG_L = p.input_as_lines('inputs/inp.txt')
 
 # nodename, location
 G = {}
 G['X'] = (0, 0)
-L = OG_L
 
 
 def midway(coord1, coord2):
@@ -18,59 +16,62 @@ def midway(coord1, coord2):
     ret = ((r2 + r1) // 2, (c2 + c1) // 2)
     return ret
 
-i = -1
-while len(G) < 500:
-    l = L[i % len(L)]
-    i += 1
-    print(len(G), len(L), len(OG_L))
-    l = l.split()
-    node = l[0]
-    if l[2] == 'at':
+
+while 'SHOVEL' not in G:
+    previous_count = len(G)
+    for line in OG_L:
+        parts = line.split()
+        node = parts[0]
         if node in G:
-            # here we could check if the location actually matches
             continue
-        coord = l[-1].split(',')
-        coord = [int(c) for c in coord]
-        G[node] = coord
-    elif l[2] == 'between':
-        n1 = l[-1]
-        n2 = l[-3]
-        if sum([1 if n in G else 0 for n in [node, n1, n2]]) <= 1:
-            continue
-        elif node in G and (n1 in G or n2 in G):
-            # we can find the other one. 
-            if n1 in G:
-                neigh = n1
-                neigh2 = n2
-            elif n2 in G:
-                neigh = n2
-                neigh2 = n1
-            rnode, cnode = G[node]
-            rneigh, cneigh = G[neigh]
-            dr = rnode - rneigh
-            dc = cnode = cneigh
-            rneigh2 = rnode + dr
-            cneigh2 = cnode + dc
-            G[neigh2] = (rneigh2, cneigh2)
-        elif node not in G and n1 in G and n2 in G:
-            coordn1 = G[n1]
-            coordn2 = G[n2]
-            G[l[0]] = midway(coordn1, coordn2)
-    elif ',' in l[2]:
-        n = l[-1]
-        if node not in G and n not in G:
-            continue
-        diff = l[2].split(',')
-        dr = eval(diff[0])
-        dc = eval(diff[1])
-        if n in G:
-            nr, nc = G[n]
-            G[node] = (nr + dr, nc + dc)
-        elif node in G:
-            cr, cc = G[node]
-            G[n] = (cr - dr, cc - dc)
+        if parts[2] == 'at':
+            G[node] = tuple(map(int, parts[-1].split(',')))
+        elif parts[2] == 'between':
+            first_endpoint = parts[-3]
+            second_endpoint = parts[-1]
+            if first_endpoint in G and second_endpoint in G:
+                G[node] = midway(G[first_endpoint], G[second_endpoint])
+        else:
+            dr, dc = map(int, parts[2].split(','))
+            reference = parts[-1]
+            if reference in G:
+                reference_row, reference_column = G[reference]
+                G[node] = (reference_row + dr, reference_column + dc)
+
+p1 = G['SHOVEL']
+print(str(p1).replace(' ', '')[1:-1])
 
 
-# print(G['SHOVEL'])
-for k, v in G.items():
-    print(k, v)
+equations = []
+for line in OG_L:
+    parts = line.split()
+    node = parts[0]
+
+    if parts[2] == 'at':
+        terms = {node: 1}
+        rhs = tuple(map(int, parts[-1].split(',')))
+    elif parts[2] == 'between':
+        terms = {
+            node: 2,
+            parts[-3]: -1,
+            parts[-1]: -1,
+        }
+        rhs = (0, 0)
+    else:
+        dr, dc = map(int, parts[2].split(','))
+        terms = {node: 1, parts[-1]: -1}
+        rhs = (dr, dc)
+    equations.append((terms, rhs))
+
+names = sorted({name for terms, _ in equations for name in terms})
+columns = {name: column for column, name in enumerate(names)}
+matrix = np.zeros((len(equations), len(names)))
+right_hand_sides = np.zeros((len(equations), 2))
+
+for row, (terms, rhs) in enumerate(equations):
+    for name, coefficient in terms.items():
+        matrix[row, columns[name]] = coefficient
+    right_hand_sides[row] = rhs
+
+solution = np.linalg.lstsq(matrix, right_hand_sides, rcond=None)[0]
+print(str(tuple(map(int, solution[columns['X']]))).replace(' ', '')[1:-1])
